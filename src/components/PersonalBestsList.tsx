@@ -12,6 +12,7 @@ import {
   formatTimeSeconds,
 } from "../helpers/workoutStats";
 import { kgToLb } from "../helpers/weightConversion";
+import type { StoredWorkout } from "../data/workoutStorage";
 
 function getExerciseDisplayName(
   uniqueName: string,
@@ -27,15 +28,19 @@ type PersonalBestsListProps = {
   limit?: number;
   showViewAllLink?: boolean;
   id?: string;
+  workouts?: StoredWorkout[];
 };
 
 export function PersonalBestsList({
   limit,
   showViewAllLink = false,
   id,
+  workouts: selectedWorkouts,
 }: PersonalBestsListProps) {
   const { t } = useLanguage();
-  const { workouts, isLoading } = useCompletedWorkouts();
+  const { workouts: allWorkouts, isLoading } = useCompletedWorkouts();
+  const workouts = selectedWorkouts ?? allWorkouts;
+  const periodScoped = selectedWorkouts != null;
   const allExercises = useAllExercises();
   const { weightUnit } = useWeightUnit();
 
@@ -108,7 +113,7 @@ export function PersonalBestsList({
                     {highestWeightKg != null && (
                       <div>
                         <dt className="text-brand-text-muted">
-                          <Tooltip title={t("user_pb_tooltip_highestWeight")}>
+                          <Tooltip title={t(periodScoped ? "summary_pb_tooltip_highestWeight" : "user_pb_tooltip_highestWeight")}>
                             <span className="cursor-help underline decoration-dotted underline-offset-2">
                               {t("user_pb_highestWeight")}
                             </span>
@@ -149,7 +154,7 @@ export function PersonalBestsList({
                     {mostReps != null && (
                       <div>
                         <dt className="text-brand-text-muted">
-                          <Tooltip title={t("user_pb_tooltip_mostReps")}>
+                          <Tooltip title={t(periodScoped ? "summary_pb_tooltip_mostReps" : "user_pb_tooltip_mostReps")}>
                             <span className="cursor-help underline decoration-dotted underline-offset-2">
                               {t("user_pb_mostReps")}
                             </span>
@@ -168,7 +173,7 @@ export function PersonalBestsList({
                     {longestTimeSeconds != null && (
                       <div>
                         <dt className="text-brand-text-muted">
-                          <Tooltip title={t("user_pb_tooltip_longestTime")}>
+                          <Tooltip title={t(periodScoped ? "summary_pb_tooltip_longestTime" : "user_pb_tooltip_longestTime")}>
                             <span className="cursor-help underline decoration-dotted underline-offset-2">
                               {t("user_pb_longestTime")}
                             </span>

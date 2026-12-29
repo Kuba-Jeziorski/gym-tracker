@@ -6,6 +6,8 @@ export type CustomTemplateDraft = {
   editTemplateId: string | null;
   templateName: string;
   selectedUniqueNames: string[];
+  isVisible?: boolean;
+  note?: string;
 };
 
 const STORAGE_KEY = "gym-tracker.customTemplateDraft.v1";
@@ -25,6 +27,8 @@ function parseDraft(raw: string | null): CustomTemplateDraft | null {
     if (typeof parsed.templateName !== "string") return null;
     if (!Array.isArray(parsed.selectedUniqueNames)) return null;
     if (typeof parsed.formOpen !== "boolean") return null;
+    if (parsed.isVisible !== undefined && typeof parsed.isVisible !== "boolean") return null;
+    if (parsed.note !== undefined && typeof parsed.note !== "string") return null;
     if (parsed.mode !== "create" && parsed.mode !== "edit") return null;
     if (parsed.editTemplateId != null && typeof parsed.editTemplateId !== "string")
       return null;

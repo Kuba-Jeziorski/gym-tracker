@@ -22,6 +22,7 @@ import {
   getExerciseUniqueNamesWithWeightData,
 } from "../helpers/workoutStats";
 import { kgToLb } from "../helpers/weightConversion";
+import type { StoredWorkout } from "../data/workoutStorage";
 
 type ChartType = "maxWeight" | "maxVolume";
 
@@ -50,9 +51,10 @@ function formatChartVolume(volumeKg: number, unit: "kg" | "lb"): number {
   return formatChartNumber(volumeKg);
 }
 
-export function SummaryCharts() {
+export function SummaryCharts({ workouts: filteredWorkouts }: { workouts?: StoredWorkout[] }) {
   const { t } = useLanguage();
-  const { workouts, isLoading } = useCompletedWorkouts();
+  const { workouts: allWorkouts, isLoading } = useCompletedWorkouts();
+  const workouts = filteredWorkouts ?? allWorkouts;
   const allExercises = useAllExercises();
   const { weightUnit } = useWeightUnit();
   const [chartType, setChartType] = useState<ChartType>("maxWeight");

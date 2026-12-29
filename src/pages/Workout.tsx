@@ -19,6 +19,7 @@ import { useCompletedWorkouts } from "../contexts/CompletedWorkoutsContext";
 import { useAllExercises } from "../contexts/CustomExercisesContext";
 import { useFavoriteExercises } from "../contexts/FavoriteExercisesContext";
 import type { StoredWorkout } from "../data/workoutStorage";
+import { getSelectableTemplates } from "../data/workoutTemplates";
 import { inputWeightToKg } from "../helpers/weightConversion";
 import {
   parseAvgVelocityKmh,
@@ -278,7 +279,9 @@ export function Workout({
   // This stays stable when only "sets" values change (as opposed to `field.id`).
   const [mobileCollapsedExerciseIndexes, setMobileCollapsedExerciseIndexes] =
     useState<Set<number>>(() => new Set<number>());
+  const [templateNoteModalOpen, setTemplateNoteModalOpen] = useState(false);
   const exerciseListScrollRef = useRef<HTMLUListElement>(null);
+  const templateNoteTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   const checkScroll = useCallback(() => {
     const el = exerciseListScrollRef.current;
@@ -416,6 +419,7 @@ export function Workout({
 
   useEffect(() => {
     if (currentWorkout?.id) setTemplateWorkoutTab("current");
+    setTemplateNoteModalOpen(false);
   }, [currentWorkout?.id]);
 
   useEffect(() => {
@@ -635,7 +639,11 @@ export function Workout({
   const onDiscardCancel = () => setDiscardModalOpen(false);
 
   if (!currentWorkout) {
-    const templateOptions = [...templates]
+    const selectableTemplates = getSelectableTemplates(templates);
+    const selectedTemplate = selectableTemplates.find(
+      (tmpl) => tmpl.id === selectedTemplateId,
+    );
+    const templateOptions = [...selectableTemplates]
       .sort((a, b) =>
         a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
       )
@@ -644,9 +652,8 @@ export function Workout({
         label: tmpl.name,
       }));
     const handleStartWithTemplate = () => {
-      const template = templates.find((tmpl) => tmpl.id === selectedTemplateId);
-      if (template) {
-        startWorkoutWithTemplate(template.id, template.exerciseUniqueNames);
+      if (selectedTemplate) {
+        startWorkoutWithTemplate(selectedTemplate.id, selectedTemplate.exerciseUniqueNames);
         setSelectedTemplateId("");
       }
     };
@@ -667,7 +674,7 @@ export function Workout({
           >
             {t("workout_start")}
           </button>
-          {templates.length > 0 && (
+          {selectableTemplates.length > 0 && (
             <div className="flex flex-wrap items-end gap-2">
               <label className="flex flex-col gap-1">
                 <span className="text-sm text-brand-text-muted">
@@ -685,10 +692,10 @@ export function Workout({
               <button
                 type="button"
                 onClick={handleStartWithTemplate}
-                disabled={!selectedTemplateId}
+                disabled={!selectedTemplate}
                 className={cn(
                   "h-[42px] px-4 rounded-lg border font-medium transition-colors duration-300",
-                  selectedTemplateId
+                  selectedTemplate
                     ? "border-brand-primary text-brand-primary hover:bg-brand-primary/10"
                     : "border-brand-border text-brand-text-muted cursor-not-allowed",
                 )}
@@ -713,6 +720,22 @@ export function Workout({
   );
   const showLastTrainingAsMainColumn =
     isLastTemplateView && !isMobileViewport;
+  const closeTemplateNote = () => {
+    setTemplateNoteModalOpen(false);
+    templateNoteTriggerRef.current?.focus();
+  };
+  const templateNoteButton = template?.note?.trim() ? (
+    <button
+      type="button"
+      onClick={(event) => {
+        templateNoteTriggerRef.current = event.currentTarget;
+        setTemplateNoteModalOpen(true);
+      }}
+      className="rounded-lg border border-brand-border px-3 py-1 text-sm font-medium text-brand-text hover:bg-brand-bg-soft transition-colors"
+    >
+      {t("templates_openNote")}
+    </button>
+  ) : null;
   const templateSessionTablist = hasActiveTemplateId ? (
     <div
       className="flex gap-1 rounded-lg border border-brand-border bg-brand-bg-soft p-1 w-fit max-w-full flex-wrap"
@@ -753,12 +776,12 @@ export function Workout({
     <>
       <div
         className={cn(
-          "flex-1 min-h-0 min-w-0 flex flex-col relative overflow-hidden scroll-fade-bottom scroll-fade-top",
+          "flex-1 min-h-0 min-w-0 flex flex-col relative overflow-y-auto scroll-fade-bottom scroll-fade-top",
           atBottom && "at-bottom",
           atTop && "at-top",
         )}
       >
-        <div className="rounded-lg border border-brand-border bg-brand-bg-soft p-4 mb-4 flex flex-col flex-1 min-h-0 xs:border-0 xs:p-0">
+        <div className="rounded-lg border border-brand-border bg-brand-bg-soft p-4 mb-4 flex flex-col flex-1 min-h-fit xs:border-0 xs:p-0">
           <div className="flex flex-col gap-1 mb-3 shrink-0">
             <Switch
               checked={pickerFavoritesOnly}
@@ -772,18 +795,6 @@ export function Workout({
               </p>
             )}
           </div>
-          <label className="hidden sm:flex flex-col gap-2 mb-3 shrink-0">
-            <span className="text-sm font-medium text-brand-dark">
-              {t("workoutDetail_note")}
-            </span>
-            <textarea
-              value={workoutNote}
-              onChange={(e) => setWorkoutNote(e.target.value)}
-              placeholder={t("workout_finishModalNotePlaceholder")}
-              rows={3}
-              className="w-full rounded-lg border border-brand-border bg-brand-bg px-3 py-2 text-brand-text placeholder:text-brand-placeholder"
-            />
-          </label>
           <div className="sm:hidden mb-3 shrink-0">
             <button
               type="button"
@@ -804,7 +815,7 @@ export function Workout({
             ref={exerciseListScrollRef}
             onScroll={checkScroll}
             className={cn(
-              "list-none m-0 p-0 space-y-2 flex-1 min-h-0 overflow-y-auto min-w-0",
+              "list-none m-0 p-0 space-y-2 flex-1 min-h-[10rem] overflow-y-auto min-w-0",
             )}
           >
             {exerciseFields.map((field, index) => {
@@ -1119,6 +1130,18 @@ export function Workout({
           >
             + {t("workout_addExercise")}
           </button>
+          <label className="hidden sm:flex flex-col gap-2 mt-3 shrink-0">
+            <span className="text-sm font-medium text-brand-dark">
+              {t("workoutDetail_note")}
+            </span>
+            <textarea
+              value={workoutNote}
+              onChange={(e) => setWorkoutNote(e.target.value)}
+              placeholder={t("workout_finishModalNotePlaceholder")}
+              rows={3}
+              className="w-full rounded-lg border border-brand-border bg-brand-bg px-3 py-2 text-brand-text placeholder:text-brand-placeholder"
+            />
+          </label>
         </div>
       </div>
 
@@ -1158,9 +1181,12 @@ export function Workout({
           {new Date(currentWorkout.startedAt).toLocaleString()}.
         </p>
         {template && (
-          <p className="text-brand-text-muted text-sm mt-0.5">
-            {t("workout_templateLabel")}: {template.name}
-          </p>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <p className="text-brand-text-muted text-sm">
+              {t("workout_templateLabel")}: {template.name}
+            </p>
+            {templateNoteButton}
+          </div>
         )}
       </header>
       {myWorkoutSubHeaderTabs ? (
@@ -1205,6 +1231,7 @@ export function Workout({
                     {t("nav_close")}
                   </button>
                 </div>
+                {templateNoteButton && <div className="shrink-0 mb-3">{templateNoteButton}</div>}
                 {templateSessionTablist ? (
                   <div className="shrink-0 mb-3">{templateSessionTablist}</div>
                 ) : null}
@@ -1223,6 +1250,60 @@ export function Workout({
             )}
           </div>
         </>
+      )}
+      {templateNoteModalOpen && template?.note?.trim() && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="template-note-modal-title"
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              event.preventDefault();
+              closeTemplateNote();
+            } else if (event.key === "Tab") {
+              const focusable = event.currentTarget.querySelectorAll<HTMLElement>(
+                '[tabindex="0"], button:not([disabled])',
+              );
+              const first = focusable[0];
+              const last = focusable[focusable.length - 1];
+              if (event.shiftKey && event.target === first) {
+                event.preventDefault();
+                last?.focus();
+              } else if (!event.shiftKey && event.target === last) {
+                event.preventDefault();
+                first?.focus();
+              }
+            }
+          }}
+        >
+          <div
+            className="absolute inset-0 bg-black/60"
+            aria-hidden="true"
+            onClick={closeTemplateNote}
+          />
+          <div className="relative w-full max-w-md max-h-[calc(100dvh-2rem)] flex flex-col rounded-xl border border-brand-border bg-brand-bg-soft p-6 shadow-lg">
+            <h2
+              id="template-note-modal-title"
+              className="text-lg font-semibold text-brand-dark mb-2"
+            >
+              {t("templates_note")}
+            </h2>
+            <p tabIndex={0} className="min-h-0 overflow-y-auto whitespace-pre-wrap break-words text-sm text-brand-text">
+              {template.note}
+            </p>
+            <div className="flex justify-end mt-4">
+              <button
+                type="button"
+                onClick={closeTemplateNote}
+                autoFocus
+                className="rounded-lg px-4 py-2 text-sm font-medium bg-brand-primary text-brand-bg hover:bg-brand-primary-hover transition-colors"
+              >
+                {t("common_close")}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
       {noteModalOpen && (
         <div

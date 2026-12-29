@@ -2,6 +2,8 @@ export const routes = {
   auth: '/login',
   dashboard: '/',
   summary: '/summary',
+  goals: '/goals',
+  badges: '/badges',
   workout: '/workout',
   history: '/history',
   workoutDetail: (id: string) => `/history/${id}`,

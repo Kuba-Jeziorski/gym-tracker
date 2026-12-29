@@ -21,6 +21,8 @@ import {
 type CustomExercisesContextValue = {
   customExercises: Exercise[];
   allExercises: Exercise[];
+  isLoading: boolean;
+  isError: boolean;
   addCustomExercise: (exercise: Omit<Exercise, "unique_name">) => void;
   updateCustomExercise: (
     uniqueName: string,
@@ -148,6 +150,8 @@ export function CustomExercisesProvider({ children }: { children: ReactNode }) {
       value={{
         customExercises,
         allExercises,
+        isLoading: customExercisesQuery.isLoading,
+        isError: customExercisesQuery.isError,
         addCustomExercise,
         updateCustomExercise,
         removeCustomExercise,

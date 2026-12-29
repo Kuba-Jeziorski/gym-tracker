@@ -16,6 +16,7 @@ import {
 type WeightLogsContextValue = {
   measurements: WeightMeasurement[]
   isLoading: boolean
+  isError: boolean
   saveMeasurement: (date: string, weightKg: number) => Promise<void>
   deleteMeasurement: (date: string) => Promise<void>
 }
@@ -69,6 +70,7 @@ export function WeightLogsProvider({ children }: { children: ReactNode }) {
       value={{
         measurements,
         isLoading: logsQuery.isLoading,
+        isError: logsQuery.isError,
         saveMeasurement,
         deleteMeasurement,
       }}

@@ -27,31 +27,29 @@ type Option = { value: string; label: string };
 function readInitialTemplateFormState(): {
   templateName: string;
   selectedUniqueNames: string[];
+  isVisible: boolean | undefined;
+  note: string | undefined;
   formOpen: boolean;
-  editTarget: WorkoutTemplate | null;
+  editTargetId: string | null;
 } {
   const empty = {
     templateName: "",
     selectedUniqueNames: [] as string[],
+    isVisible: undefined as boolean | undefined,
+    note: undefined as string | undefined,
     formOpen: false,
-    editTarget: null as WorkoutTemplate | null,
+    editTargetId: null as string | null,
   };
   if (typeof window === "undefined") return empty;
   const draft = readCustomTemplateDraft();
   if (!draft) return empty;
-  const editTarget =
-    draft.mode === "edit" && draft.editTemplateId
-      ? {
-          id: draft.editTemplateId,
-          name: draft.templateName,
-          exerciseUniqueNames: [...draft.selectedUniqueNames],
-        }
-      : null;
   return {
     templateName: draft.templateName,
     selectedUniqueNames: draft.selectedUniqueNames,
     formOpen: draft.formOpen,
-    editTarget,
+    isVisible: draft.isVisible,
+    note: draft.note,
+    editTargetId: draft.mode === "edit" ? draft.editTemplateId : null,
   };
 }
 
@@ -79,17 +77,22 @@ export function Templates() {
   const [selectedUniqueNames, setSelectedUniqueNames] = useState(
     initialForm.selectedUniqueNames,
   );
-  const [editTarget, setEditTarget] = useState<WorkoutTemplate | null>(
-    initialForm.editTarget,
-  );
+  const [editTargetId, setEditTargetId] = useState(initialForm.editTargetId);
+  const [isVisible, setIsVisible] = useState(initialForm.isVisible);
+  const [note, setNote] = useState(initialForm.note);
+  const editTarget = templates.find((template) => template.id === editTargetId);
+  const formIsVisible = isVisible ?? editTarget?.isVisible ?? true;
+  const formNote = note ?? editTarget?.note ?? "";
   const [removeTarget, setRemoveTarget] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(initialForm.formOpen);
+  const formActive = formOpen || editTargetId !== null;
+  const [saving, setSaving] = useState(false);
   const [isMobileViewport, setIsMobileViewport] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
-    if (editTarget) setFormOpen(true);
-  }, [editTarget]);
+    if (editTargetId) setFormOpen(true);
+  }, [editTargetId]);
 
   useEffect(() => {
     const media = window.matchMedia("(max-width: 639px)");
@@ -104,25 +107,27 @@ export function Templates() {
   }, []);
 
   useEffect(() => {
-    const active = formOpen || editTarget !== null;
+    const active = formOpen || editTargetId !== null;
     if (!active) {
       clearCustomTemplateDraft();
       return;
     }
     const hasProgress =
-      templateName.trim().length > 0 || selectedUniqueNames.length > 0;
+      templateName.trim().length > 0 || selectedUniqueNames.length > 0 || (note?.trim().length ?? 0) > 0;
     if (!hasProgress) {
       clearCustomTemplateDraft();
       return;
     }
     upsertCustomTemplateDraft({
       formOpen,
-      mode: editTarget ? "edit" : "create",
-      editTemplateId: editTarget?.id ?? null,
+      mode: editTargetId ? "edit" : "create",
+      editTemplateId: editTargetId,
       templateName,
       selectedUniqueNames,
+      isVisible,
+      note,
     });
-  }, [templateName, selectedUniqueNames, formOpen, editTarget]);
+  }, [templateName, selectedUniqueNames, formOpen, editTargetId, isVisible, note]);
 
   const fullOptions = useMemo(
     () => buildSortedExerciseSelectOptions(allExercises, t),
@@ -184,7 +189,9 @@ export function Templates() {
   const resetForm = useCallback(() => {
     setTemplateName("");
     setSelectedUniqueNames([]);
-    setEditTarget(null);
+    setEditTargetId(null);
+    setIsVisible(undefined);
+    setNote(undefined);
     setFormOpen(false);
     clearCustomTemplateDraft();
   }, []);
@@ -222,8 +229,10 @@ export function Templates() {
   }, []);
 
   const handleEdit = useCallback((template: WorkoutTemplate) => {
-    setEditTarget(template);
+    setEditTargetId(template.id);
+    setIsVisible(template.isVisible);
     setTemplateName(template.name);
+    setNote(template.note);
     setSelectedUniqueNames([...template.exerciseUniqueNames]);
     requestAnimationFrame(() =>
       formRef.current?.scrollIntoView({ behavior: "smooth" }),
@@ -232,27 +241,34 @@ export function Templates() {
 
   const nameIsDuplicate =
     templateName.trim() !== "" &&
-    isTemplateNameTaken(templateName, editTarget?.id);
+    isTemplateNameTaken(templateName, editTargetId ?? undefined);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = templateName.trim();
     if (!trimmed) return;
     if (nameIsDuplicate) return;
     if (selectedUniqueNames.length === 0) return;
-    if (editTarget) {
-      updateTemplate(editTarget.id, {
+    if (saving || (editTargetId && !editTarget)) return;
+    setSaving(true);
+    let saved: boolean;
+    if (editTargetId) {
+      saved = await updateTemplate(editTargetId, {
         name: trimmed,
         exerciseUniqueNames: [...selectedUniqueNames],
+        isVisible: formIsVisible,
+        note: formNote,
       });
-      resetForm();
     } else {
-      addTemplate({
+      saved = await addTemplate({
         name: trimmed,
         exerciseUniqueNames: [...selectedUniqueNames],
+        isVisible: formIsVisible,
+        note: formNote,
       });
-      resetForm();
     }
+    setSaving(false);
+    if (saved) resetForm();
   };
 
   return (
@@ -269,15 +285,18 @@ export function Templates() {
       <div className="shrink-0 mb-4">
         <button
           type="button"
-          onClick={() => setFormOpen((v) => !v)}
+          onClick={() => {
+            if (formActive) resetForm();
+            else setFormOpen(true);
+          }}
           className={cn(
             "w-fit max-[479px]:w-full rounded-lg border px-4 py-2 text-sm font-medium transition-colors",
-            formOpen
+            formActive
               ? "border-brand-border bg-brand-bg-soft text-brand-text"
               : "border-transparent bg-brand-primary text-brand-bg hover:bg-brand-primary-hover",
           )}
         >
-          {formOpen ? t("workoutEdit_cancel") : t("templates_create")}
+          {formActive ? t("workoutEdit_cancel") : t("templates_create")}
         </button>
       </div>
 
@@ -287,13 +306,18 @@ export function Templates() {
         className={cn(
           "shrink-0 rounded-xl border border-brand-border bg-brand-bg-soft p-4 mb-4",
           "max-xl:rounded-lg",
-          !formOpen && !editTarget && "hidden",
+          !formActive && "hidden",
         )}
       >
         <h2 className="text-lg font-medium text-brand-dark mb-3">
-          {editTarget ? t("templates_editTitle") : t("templates_create")}
+          {editTargetId ? t("templates_editTitle") : t("templates_create")}
         </h2>
         <div className="flex flex-col gap-4">
+          <Switch
+            checked={formIsVisible}
+            onChange={setIsVisible}
+            label={t("templates_visibleInTraining")}
+          />
           <div className="flex flex-col gap-1">
             <Switch
               checked={pickerFavoritesOnly}
@@ -336,6 +360,18 @@ export function Templates() {
                 {t("templates_nameDuplicate")}
               </span>
             )}
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-sm text-brand-text-muted">
+              {t("templates_note")}
+            </span>
+            <textarea
+              value={formNote}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder={t("templates_notePlaceholder")}
+              rows={3}
+              className="rounded-lg border border-brand-border bg-brand-bg px-3 py-2 text-brand-text placeholder:text-brand-placeholder max-w-md"
+            />
           </label>
           <label className="flex flex-col gap-1">
             <span className="text-sm text-brand-text-muted">
@@ -423,20 +459,24 @@ export function Templates() {
               disabled={
                 !templateName.trim() ||
                 nameIsDuplicate ||
+                saving ||
+                (editTargetId !== null && !editTarget) ||
                 selectedUniqueNames.length === 0
               }
               className={cn(
                 "rounded-lg border px-4 py-2 text-sm font-medium transition-colors w-fit",
                 templateName.trim() &&
                   !nameIsDuplicate &&
+                  !saving &&
+                  (!editTargetId || editTarget) &&
                   selectedUniqueNames.length > 0
                   ? "border-transparent bg-brand-primary text-brand-bg hover:bg-brand-primary-hover"
                   : "border-brand-border bg-brand-code-bg text-brand-text-muted cursor-not-allowed",
               )}
             >
-              {editTarget ? t("workoutEdit_save") : t("templates_create")}
+              {editTargetId ? t("workoutEdit_save") : t("templates_create")}
             </button>
-            {editTarget && (
+            {editTargetId && (
               <button
                 type="button"
                 onClick={resetForm}
@@ -484,6 +524,11 @@ export function Templates() {
                     {template.exerciseUniqueNames.length}{" "}
                     {t("templates_exercises")}
                   </p>
+                  {!template.isVisible && (
+                    <p className="text-sm text-brand-text-muted mt-1">
+                      {t("templates_hiddenInTraining")}
+                    </p>
+                  )}
                 </div>
                 <div className="flex gap-2 sm:items-center sm:justify-end">
                   <button

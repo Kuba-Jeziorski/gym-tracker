@@ -6,15 +6,17 @@ import { routes } from "../routes";
 import {
   countTotalSets,
   sumWorkoutsVolumeKg,
-  getWorkoutsThisCalendarWeek,
-  getWorkoutsThisCalendarMonth,
-  getCurrentStreakWeeks,
+  getLongestStreakWeeks,
   groupWorkoutsByCalendarWeekDescending,
   groupWorkoutsByCalendarMonthDescending,
 } from "../helpers/workoutStats";
 import { PersonalBestsList } from "../components/PersonalBestsList";
 import { SummaryCharts } from "../components/SummaryCharts";
 import { cn } from "../lib/utils";
+import { Select } from "../components/Select";
+import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import type { StoredWorkout } from "../data/workoutStorage";
+import { computePersonalBests } from "../helpers/workoutStats";
 
 const MONTH_KEYS = [
   "month_january",
@@ -36,6 +38,60 @@ type SummaryLocationState = {
 };
 
 type SummaryTab = "trainings" | "charts";
+type PeriodKind = "quarter" | "year" | "allTime";
+
+type PeriodRange = {
+  start: Date | null;
+  end: Date | null;
+};
+
+function getPeriodRange(kind: PeriodKind, offset: number): PeriodRange {
+  if (kind === "allTime") return { start: null, end: null };
+  const now = new Date();
+  if (kind === "year") {
+    const year = now.getFullYear() + offset;
+    return {
+      start: new Date(year, 0, 1),
+      end: new Date(year + 1, 0, 1),
+    };
+  }
+  const currentQuarter = Math.floor(now.getMonth() / 3);
+  const index = currentQuarter + offset;
+  const year = now.getFullYear() + Math.floor(index / 4);
+  const quarter = ((index % 4) + 4) % 4;
+  return {
+    start: new Date(year, quarter * 3, 1),
+    end: new Date(year, quarter * 3 + 3, 1),
+  };
+}
+
+function filterWorkoutsByPeriod(
+  workouts: StoredWorkout[],
+  range: PeriodRange,
+): StoredWorkout[] {
+  if (!range.start || !range.end) return workouts;
+  const start = range.start.getTime();
+  const end = range.end.getTime();
+  return workouts.filter((workout) => {
+    const time = new Date(workout.completedAt).getTime();
+    return time >= start && time < end;
+  });
+}
+
+function formatPeriodLabel(
+  kind: PeriodKind,
+  offset: number,
+  range: PeriodRange,
+  t: (key: string) => string,
+) {
+  if (kind === "allTime") return t("summary_period_allTime");
+  if (!range.start || !range.end) return "";
+  if (kind === "year") return `${range.start.getFullYear()}`;
+  const quarter = Math.floor(range.start.getMonth() / 3) + 1;
+  return `${t("summary_period_quarter")} ${quarter} ${range.start.getFullYear()}${
+    offset === 0 ? ` (${t("summary_period_current")})` : ""
+  }`;
+}
 
 function formatDMY(d: Date) {
   return [
@@ -83,96 +139,111 @@ export function Summary() {
   const [tab, setTab] = useState<SummaryTab>("trainings");
   const { workouts, isLoading } = useCompletedWorkouts();
 
-  const weekWorkouts = useMemo(
-    () => getWorkoutsThisCalendarWeek(workouts),
-    [workouts],
+  const [periodKind, setPeriodKind] = useState<PeriodKind>(
+    scrollSection === "personal-bests" ? "allTime" : "quarter",
   );
-  const monthWorkouts = useMemo(
-    () => getWorkoutsThisCalendarMonth(workouts),
-    [workouts],
+  const [periodOffset, setPeriodOffset] = useState(0);
+  const periodRange = useMemo(
+    () => getPeriodRange(periodKind, periodOffset),
+    [periodKind, periodOffset],
+  );
+  const periodWorkouts = useMemo(
+    () => filterWorkoutsByPeriod(workouts, periodRange),
+    [workouts, periodRange],
   );
 
   const byWeek = useMemo(
-    () => groupWorkoutsByCalendarWeekDescending(workouts),
-    [workouts],
+    () => groupWorkoutsByCalendarWeekDescending(periodWorkouts),
+    [periodWorkouts],
   );
   const byMonth = useMemo(
-    () => groupWorkoutsByCalendarMonthDescending(workouts),
-    [workouts],
+    () => groupWorkoutsByCalendarMonthDescending(periodWorkouts),
+    [periodWorkouts],
   );
 
-  const allTimeSets = useMemo(() => countTotalSets(workouts), [workouts]);
-  const weekSets = useMemo(() => countTotalSets(weekWorkouts), [weekWorkouts]);
-  const monthSets = useMemo(
-    () => countTotalSets(monthWorkouts),
-    [monthWorkouts],
+  const periodSets = useMemo(
+    () => countTotalSets(periodWorkouts),
+    [periodWorkouts],
   );
 
-  const streak = useMemo(() => getCurrentStreakWeeks(workouts), [workouts]);
+  const streak = useMemo(
+    () => getLongestStreakWeeks(periodWorkouts),
+    [periodWorkouts],
+  );
+  const allTimeBests = useMemo(() => computePersonalBests(workouts), [workouts]);
+  const periodBests = useMemo(
+    () => computePersonalBests(periodWorkouts),
+    [periodWorkouts],
+  );
+  const maxWeight = (bests: Map<string, { highestWeightKg: number | null }>) =>
+    Math.max(0, ...Array.from(bests.values()).map((best) => best.highestWeightKg ?? 0));
+  const periodMaxWeight = maxWeight(periodBests);
+  const allTimeMaxWeight = maxWeight(allTimeBests);
 
   useEffect(() => {
     if (scrollSection !== "personal-bests") return;
     setTab("trainings");
+    setPeriodKind("allTime");
+    setPeriodOffset(0);
+  }, [scrollSection, location.key]);
+
+  useEffect(() => {
+    if (scrollSection !== "personal-bests" || isLoading || tab !== "trainings") return;
     const el = document.getElementById("personal-bests");
-    if (!el) return;
+    if (!(el instanceof HTMLDetailsElement)) return;
+    el.open = true;
     const timer = window.setTimeout(() => {
       el.scrollIntoView({ behavior: "smooth", block: "start" });
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [scrollSection]);
+  }, [scrollSection, location.key, isLoading, tab]);
 
   const trainingsContent =
     isLoading ? (
       <p className="text-brand-text-muted text-sm">{t("loading")}</p>
-    ) : workouts.length === 0 ? (
-      <p className="text-brand-text-muted text-sm">{t("summary_empty")}</p>
+    ) : periodWorkouts.length === 0 ? (
+      <div className="rounded-xl border border-brand-border bg-brand-bg-soft p-5 text-sm text-brand-text-muted">
+        <p>{t("summary_period_empty")}</p>
+        <Link
+          to={routes.workout}
+          state={{ tab: "completed", dateFrom: periodRange.start?.toISOString(), dateTo: periodRange.end?.toISOString() }}
+          className="mt-2 inline-block font-medium text-brand-accent hover:text-brand-primary-hover"
+        >
+          {t("summary_viewHistory")}
+        </Link>
+      </div>
     ) : (
       <>
         <section>
           <h2 className="text-lg font-medium text-brand-dark mb-3">
-            {t("summary_section_allTime")}
+            {formatPeriodLabel(periodKind, periodOffset, periodRange, t)}
           </h2>
           <div className="grid gap-3 sm:grid-cols-3">
             <StatCard
-              value={workouts.length}
-              label={t("summary_stat_trainingsAll")}
+              value={periodWorkouts.length}
+              label={t("summary_stat_trainingsPeriod")}
             />
-            <StatCard value={allTimeSets} label={t("summary_stat_setsAll")} />
-            <StatCard value={streak} label={t("user_stat_streakWeeks")} />
+            <StatCard value={periodSets} label={t("summary_stat_setsPeriod")} />
+            <StatCard value={streak} label={t("summary_longestStreak")} />
           </div>
         </section>
 
         <section>
           <h2 className="text-lg font-medium text-brand-dark mb-3">
-            {t("summary_section_thisWeek")}
+            {t("summary_records")}
           </h2>
           <div className="grid gap-3 sm:grid-cols-2">
-            <StatCard
-              value={weekWorkouts.length}
-              label={t("summary_stat_trainingsWeek")}
-            />
-            <StatCard value={weekSets} label={t("summary_stat_setsWeek")} />
+            <StatCard value={periodMaxWeight} label={`${t("summary_periodBest")} (kg)`} />
+            <StatCard value={allTimeMaxWeight} label={`${t("summary_allTimeRecord")} (kg)`} />
           </div>
         </section>
 
-        <section>
-          <h2 className="text-lg font-medium text-brand-dark mb-3">
-            {t("summary_section_thisMonth")}
-          </h2>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <StatCard
-              value={monthWorkouts.length}
-              label={t("summary_stat_trainingsMonth")}
-            />
-            <StatCard value={monthSets} label={t("summary_stat_setsMonth")} />
-          </div>
-        </section>
-
-        <section>
-          <h2 className="text-lg font-medium text-brand-dark mb-3">
-            {t("summary_byWeek")}
-          </h2>
-          <div className="rounded-xl border border-brand-border bg-brand-bg-soft overflow-x-auto">
+        <details className="group">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-lg font-medium text-brand-dark [&::-webkit-details-marker]:hidden">
+            <h2>{t("summary_byWeek")}</h2>
+            <ChevronDown className="size-5 transition-transform group-open:rotate-180" aria-hidden />
+          </summary>
+          <div className="mt-3 rounded-xl border border-brand-border bg-brand-bg-soft overflow-x-auto">
             <table className="w-full min-w-[36rem] text-sm">
               <thead>
                 <tr className="border-b border-brand-border text-left text-brand-text-muted">
@@ -191,7 +262,7 @@ export function Summary() {
                 </tr>
               </thead>
               <tbody>
-                {byWeek.map(({ weekStartMonday, workouts: wk }) => (
+                {byWeek.slice(0, 8).map(({ weekStartMonday, workouts: wk }) => (
                   <tr
                     key={weekStartMonday.getTime()}
                     className="border-b border-brand-border last:border-0"
@@ -213,13 +284,14 @@ export function Summary() {
               </tbody>
             </table>
           </div>
-        </section>
+        </details>
 
-        <section>
-          <h2 className="text-lg font-medium text-brand-dark mb-3">
-            {t("summary_byMonth")}
-          </h2>
-          <div className="rounded-xl border border-brand-border bg-brand-bg-soft overflow-x-auto">
+        <details className="group">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-lg font-medium text-brand-dark [&::-webkit-details-marker]:hidden">
+            <h2>{t("summary_byMonth")}</h2>
+            <ChevronDown className="size-5 transition-transform group-open:rotate-180" aria-hidden />
+          </summary>
+          <div className="mt-3 rounded-xl border border-brand-border bg-brand-bg-soft overflow-x-auto">
             <table className="w-full min-w-[36rem] text-sm">
               <thead>
                 <tr className="border-b border-brand-border text-left text-brand-text-muted">
@@ -238,7 +310,7 @@ export function Summary() {
                 </tr>
               </thead>
               <tbody>
-                {byMonth.map(({ year, monthIndex, workouts: mw }) => (
+                {byMonth.slice(0, 6).map(({ year, monthIndex, workouts: mw }) => (
                   <tr
                     key={`${year}-${monthIndex}`}
                     className="border-b border-brand-border last:border-0"
@@ -260,14 +332,24 @@ export function Summary() {
               </tbody>
             </table>
           </div>
-        </section>
+        </details>
 
-        <section>
-          <h2 className="text-lg font-medium text-brand-dark mb-3">
-            {t("user_personalBestHeading")}
-          </h2>
-          <PersonalBestsList id="personal-bests" />
-        </section>
+        <details id="personal-bests" className="group">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-lg font-medium text-brand-dark [&::-webkit-details-marker]:hidden">
+            <h2>{t("user_personalBestHeading")}</h2>
+            <ChevronDown className="size-5 transition-transform group-open:rotate-180" aria-hidden />
+          </summary>
+          <div className="mt-3">
+            <PersonalBestsList workouts={periodWorkouts} />
+          </div>
+        </details>
+        <Link
+          to={routes.workout}
+          state={{ tab: "completed", dateFrom: periodRange.start?.toISOString(), dateTo: periodRange.end?.toISOString() }}
+          className="text-sm font-medium text-brand-accent hover:text-brand-primary-hover"
+        >
+          {t("summary_viewHistory")} →
+        </Link>
       </>
     );
 
@@ -289,6 +371,45 @@ export function Summary() {
         </h1>
         <p className="text-brand-text-muted">{t("summary_description")}</p>
       </header>
+
+      <div className="flex flex-col gap-3 rounded-xl border border-brand-border bg-brand-bg-soft p-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <label className="mb-2 block text-sm font-medium text-brand-dark" htmlFor="summary-period">
+              {t("summary_period_label")}
+            </label>
+            <Select
+              value={periodKind}
+              onChange={(value) => {
+                setPeriodKind(value as PeriodKind);
+                setPeriodOffset(0);
+              }}
+              options={[
+                { value: "quarter", label: t("summary_period_quarterOption") },
+                { value: "year", label: t("summary_period_yearOption") },
+                { value: "allTime", label: t("summary_period_allTime") },
+              ]}
+              className="min-w-[14rem]"
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <button type="button" disabled={periodKind === "allTime"} onClick={() => setPeriodOffset((value) => value - 1)} className="rounded-lg border border-brand-border p-2 text-brand-text-muted disabled:opacity-40" aria-label={t("summary_period_previous")}>
+              <ChevronLeft className="size-5" aria-hidden />
+            </button>
+            <span className="min-w-40 text-center text-sm font-medium text-brand-dark">
+              {formatPeriodLabel(periodKind, periodOffset, periodRange, t)}
+            </span>
+            <button type="button" disabled={periodKind === "allTime" || periodOffset >= 0} onClick={() => setPeriodOffset((value) => Math.min(0, value + 1))} className="rounded-lg border border-brand-border p-2 text-brand-text-muted disabled:opacity-40" aria-label={t("summary_period_next")}>
+              <ChevronRight className="size-5" aria-hidden />
+            </button>
+          </div>
+        </div>
+        <p className="text-xs text-brand-text-muted">
+          {periodRange.start && periodRange.end
+            ? `${formatDMY(periodRange.start)} – ${formatDMY(new Date(periodRange.end.getTime() - 1))}`
+            : t("summary_period_allDates")}
+        </p>
+      </div>
 
       <div
         className="flex gap-1 rounded-lg border border-brand-border bg-brand-bg-soft p-1 w-fit max-w-full flex-wrap"
@@ -329,7 +450,7 @@ export function Summary() {
         {tab === "trainings" && (
           <div className="flex flex-col gap-8">{trainingsContent}</div>
         )}
-        {tab === "charts" && <SummaryCharts />}
+        {tab === "charts" && <SummaryCharts workouts={periodWorkouts} />}
       </div>
     </div>
   );

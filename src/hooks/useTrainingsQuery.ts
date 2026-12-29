@@ -29,5 +29,6 @@ export function useTrainingsQuery() {
     userId,
     workouts: query.data ?? [],
     isLoading: query.isLoading,
+    isError: query.isError,
   };
 }

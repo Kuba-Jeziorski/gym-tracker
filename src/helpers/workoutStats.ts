@@ -397,3 +397,24 @@ export function getCurrentStreakWeeks(workouts: StoredWorkout[]): number {
   }
   return streak
 }
+
+/** Longest run of consecutive Monday-start weeks represented by these workouts. */
+export function getLongestStreakWeeks(workouts: StoredWorkout[]): number {
+  const weeks = new Set<number>()
+  for (const workout of workouts) {
+    const date = new Date(workout.completedAt)
+    if (!Number.isNaN(date.getTime())) weeks.add(startOfWeekMonday(date).getTime())
+  }
+  const sorted = Array.from(weeks).sort((a, b) => b - a)
+  let longest = 0
+  let streak = 0
+  let previous: Date | null = null
+  for (const week of sorted) {
+    streak = previous && previousWeekMondayStart(previous).getTime() === week
+      ? streak + 1
+      : 1
+    longest = Math.max(longest, streak)
+    previous = new Date(week)
+  }
+  return longest
+}

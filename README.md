@@ -39,6 +39,12 @@ Preview production build:
 npm run preview
 ```
 
+## Template editing
+
+In Library > Templates, Cancel closes the template form and discards its unsaved
+changes and local draft. Create a new template is available only when the form is
+closed.
+
 ## Supabase (optional)
 
 If you want profiles and history stored in Supabase, run the SQL migrations from `supabase/migrations/` in the Supabase Dashboard SQL Editor.

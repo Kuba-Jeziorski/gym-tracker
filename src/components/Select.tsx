@@ -110,6 +110,8 @@ type SelectProps = {
   options: Option[];
   placeholder?: string;
   className?: string;
+  inputId?: string;
+  isClearable?: boolean;
 };
 
 export function Select({
@@ -118,17 +120,25 @@ export function Select({
   options,
   placeholder,
   className,
+  inputId,
+  isClearable = true,
 }: SelectProps) {
   const selected = options.find((o) => o.value === value) ?? null;
 
   return (
     <div className={cn("min-w-[18rem]", className)}>
       <SelectLib<Option>
+        inputId={inputId}
         value={selected}
         onChange={(o) => onChange(o?.value ?? "")}
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && event.target instanceof HTMLElement && event.target.getAttribute("aria-expanded") === "true") {
+            event.stopPropagation();
+          }
+        }}
         options={options}
         placeholder={placeholder}
-        isClearable
+        isClearable={isClearable}
         styles={selectStyles}
         classNamePrefix="gym-select"
       />

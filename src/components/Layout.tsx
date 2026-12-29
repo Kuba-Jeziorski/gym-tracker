@@ -9,6 +9,8 @@ import {
   Download,
   User,
   Settings,
+  Target,
+  Award,
   Menu,
   X,
 } from "lucide-react";
@@ -19,10 +21,13 @@ import { useLanguage } from "../contexts/LanguageContext";
 import { useProfileLoading } from "../contexts/AccountPreferencesContext";
 import { PageLoader } from "./PageLoader";
 import { cn } from "../lib/utils";
+import { BadgeToastWatcher } from "./BadgeToastWatcher";
 
 const navIcons: Record<string, typeof LayoutDashboard> = {
   [routes.dashboard]: LayoutDashboard,
   [routes.summary]: ChartColumn,
+  [routes.goals]: Target,
+  [routes.badges]: Award,
   [routes.weight]: Scale,
   [routes.workout]: Dumbbell,
   [routes.library]: ListPlus,
@@ -64,6 +69,7 @@ export function Layout() {
         "gap-0 md:gap-8",
       )}
     >
+      <BadgeToastWatcher />
       <aside
         className={cn(
           "hidden md:flex",

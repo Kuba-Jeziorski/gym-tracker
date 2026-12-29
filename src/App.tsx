@@ -5,10 +5,13 @@ import { PageLoader } from './components/PageLoader'
 import { routes } from './routes'
 import { useAuth } from './contexts/AuthContext'
 import { AppErrorBoundary } from './components/AppErrorBoundary'
+import { Toaster } from 'react-hot-toast'
 
 const Auth = lazy(() => import('./pages/Auth').then((m) => ({ default: m.Auth })))
 const Dashboard = lazy(() => import('./pages/Dashboard').then((m) => ({ default: m.Dashboard })))
 const Summary = lazy(() => import('./pages/Summary').then((m) => ({ default: m.Summary })))
+const Goals = lazy(() => import('./pages/Goals').then((m) => ({ default: m.Goals })))
+const Badges = lazy(() => import('./pages/Badges').then((m) => ({ default: m.Badges })))
 const WeightTracking = lazy(() =>
   import('./pages/WeightTracking').then((m) => ({ default: m.WeightTracking })),
 )
@@ -42,6 +45,7 @@ function App() {
   return (
     <BrowserRouter>
       <AppErrorBoundary>
+        <Toaster position="top-right" />
         <Suspense fallback={<PageLoader />}>
           <Routes>
             <Route path={routes.auth} element={<PublicAuthRoute />} />
@@ -49,6 +53,8 @@ function App() {
               <Route path={routes.dashboard} element={<Layout />}>
                 <Route index element={<Dashboard />} />
                 <Route path="summary" element={<Summary />} />
+                <Route path="goals" element={<Goals />} />
+                <Route path="badges" element={<Badges />} />
                 <Route path="weight" element={<WeightTracking />} />
                 <Route path="workout" element={<MyWorkout />} />
                 <Route path="history/:id" element={<WorkoutDetail />} />

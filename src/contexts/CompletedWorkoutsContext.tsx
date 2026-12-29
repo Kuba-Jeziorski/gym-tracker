@@ -16,6 +16,7 @@ type CompletedWorkoutsContextValue = {
   updateWorkout: (id: string, workout: StoredWorkout) => Promise<void>
   removeWorkout: (id: string) => void
   isLoading: boolean
+  isError: boolean
 }
 
 const CompletedWorkoutsContext = createContext<CompletedWorkoutsContextValue | null>(null)
@@ -24,7 +25,7 @@ export function CompletedWorkoutsProvider({ children }: { children: ReactNode })
   const { user } = useAuth()
   const userId = user?.id ?? null
   const queryClient = useQueryClient()
-  const { workouts, isLoading } = useTrainingsQuery()
+  const { workouts, isLoading, isError } = useTrainingsQuery()
 
   const appendMutation = useMutation({
     mutationFn: async (workout: StoredWorkout) => {
@@ -90,7 +91,7 @@ export function CompletedWorkoutsProvider({ children }: { children: ReactNode })
   }, [removeMutation])
 
   return (
-    <CompletedWorkoutsContext.Provider value={{ workouts, appendWorkout, updateWorkout, removeWorkout, isLoading }}>
+    <CompletedWorkoutsContext.Provider value={{ workouts, appendWorkout, updateWorkout, removeWorkout, isLoading, isError }}>
       {children}
     </CompletedWorkoutsContext.Provider>
   )

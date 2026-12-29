@@ -16,6 +16,7 @@ import {
 
 type FavoriteExercisesContextValue = {
   favoriteUniqueNames: string[];
+  isLoading: boolean;
   favoriteIdSet: Set<string>;
   pickerFavoritesOnly: boolean;
   setPickerFavoritesOnly: (value: boolean) => void;
@@ -35,14 +36,17 @@ export function FavoriteExercisesProvider({ children }: { children: ReactNode })
   const key = userStorageKey(user?.id);
 
   const [favoriteUniqueNames, setFavoriteUniqueNames] = useState<string[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [pickerFavoritesOnly, setPickerFavoritesOnlyState] = useState(false);
   const pickerFavoritesOnlyRef = useRef(pickerFavoritesOnly);
   pickerFavoritesOnlyRef.current = pickerFavoritesOnly;
 
   useEffect(() => {
+    setIsLoading(true);
     const stored = readFavoriteExercises(key);
     setFavoriteUniqueNames(stored.names);
     setPickerFavoritesOnlyState(stored.pickerFavoritesOnly);
+    setIsLoading(false);
   }, [key]);
 
   useEffect(() => {
@@ -99,6 +103,7 @@ export function FavoriteExercisesProvider({ children }: { children: ReactNode })
   const value = useMemo(
     (): FavoriteExercisesContextValue => ({
       favoriteUniqueNames,
+      isLoading,
       favoriteIdSet,
       pickerFavoritesOnly,
       setPickerFavoritesOnly,
@@ -107,6 +112,7 @@ export function FavoriteExercisesProvider({ children }: { children: ReactNode })
     }),
     [
       favoriteUniqueNames,
+      isLoading,
       favoriteIdSet,
       pickerFavoritesOnly,
       setPickerFavoritesOnly,

@@ -7,6 +7,8 @@ export type TemplateRow = {
   user_id: string;
   name: string;
   exercise_unique_names: string[];
+  is_visible: boolean;
+  note: string;
   created_at: string;
   updated_at: string;
 };
@@ -17,14 +19,22 @@ export type TemplateInsert = Omit<
 >;
 
 export type TemplateUpdate = Partial<
-  Pick<TemplateRow, "name" | "exercise_unique_names" | "updated_at">
+  Pick<TemplateRow, "name" | "exercise_unique_names" | "is_visible" | "note" | "updated_at">
 >;
 
 export function toWorkoutTemplate(row: TemplateRow): WorkoutTemplate {
+  if (typeof row.is_visible !== "boolean") {
+    throw new Error("Template visibility is missing; apply migration 011_template_visibility.sql.");
+  }
+  if (typeof row.note !== "string") {
+    throw new Error("Template note is missing; apply migration 012_template_note.sql.");
+  }
   return {
     id: row.id,
     name: row.name,
     exerciseUniqueNames: row.exercise_unique_names ?? [],
+    isVisible: row.is_visible,
+    note: row.note,
   };
 }
 

@@ -185,10 +185,12 @@ export function History() {
   const { t } = useLanguage();
   const location = useLocation();
   const state = (location.state as
-    | { templateId?: string; templateName?: string }
+    | { templateId?: string; templateName?: string; dateFrom?: string; dateTo?: string }
     | null) ?? null;
   const filterTemplateId = state?.templateId ?? null;
   const filterTemplateName = state?.templateName ?? null;
+  const dateFrom = state?.dateFrom ? new Date(state.dateFrom).getTime() : null;
+  const dateTo = state?.dateTo ? new Date(state.dateTo).getTime() : null;
   const allExercises = useAllExercises();
   const { templates } = useWorkoutTemplates();
   const { workouts, isLoading } = useCompletedWorkouts();
@@ -215,14 +217,21 @@ export function History() {
       : null);
 
   const filtered = useMemo(() => {
-    if (!filterTemplateId && !filterTemplateName) return sorted;
-    if (filterTemplateId) {
-      return sorted.filter((w) => w.templateId === filterTemplateId);
-    }
-    return sorted.filter(
-      (w) => w.templateName?.trim() === (filterTemplateName ?? resolvedTemplateName),
-    );
-  }, [filterTemplateId, filterTemplateName, resolvedTemplateName, sorted]);
+    return sorted.filter((w) => {
+      if (filterTemplateId && w.templateId !== filterTemplateId) return false;
+      if (
+        !filterTemplateId &&
+        filterTemplateName &&
+        w.templateName?.trim() !== (filterTemplateName ?? resolvedTemplateName)
+      ) {
+        return false;
+      }
+      const completedAt = new Date(w.completedAt).getTime();
+      if (dateFrom != null && completedAt < dateFrom) return false;
+      if (dateTo != null && completedAt >= dateTo) return false;
+      return true;
+    });
+  }, [dateFrom, dateTo, filterTemplateId, filterTemplateName, resolvedTemplateName, sorted]);
 
   const byMonth = groupByMonth(filtered);
 
